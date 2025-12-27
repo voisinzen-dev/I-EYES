@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>I-EYES</title>
+<!-- PWA -->
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<!-- OCR -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+   body {
+     font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+     margin: 0;
+     padding: 16px;
+     background: #ffffff;
+   }
+   h1 { margin-bottom: 8px; }
+   button {
+     padding: 10px 14px;
+     margin: 6px 4px;
+     font-size: 16px;
+   }
+   .box {
+     border: 1px solid #ddd;
+     padding: 12px;
+     margin-top: 12px;
+   }
+   .REFUS { color: red; font-weight: bold; }
+   .OK { color: green; font-weight: bold; }
+   .A_VERIFIER { color: orange; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>I-EYES</h1>
+<input type="file" accept="image/*" id="fileInput">
+<br>
+<button onclick="analyze()">Analyser</button>
+<div id="result" class="box"></div>
+<script>
+function normalize(t) {
+ return t.replace(/\s+/g,' ')
+         .replace(/[’]/g,"'")
+         .toUpperCase();
+}
+async function analyze() {
+ const file = document.getElementById('fileInput').files[0];
+ if (!file) return alert("Sélectionne un document");
+ document.getElementById('result').innerHTML = "Analyse en cours...";
+ const { data } = await Tesseract.recognize(file, 'fra+eng');
+ const text = normalize(data.text);
+ let anomalies = [];
+ let status = "A_VERIFIER";
+ let type = "INCONNU";
+ if (text.includes("CONFIRMATION DU DEPOT")) {
+   type = "CONFIRMATION_DEPOT";
+   anomalies.push("Confirmation de dépôt ≠ titre de séjour");
+   status = "REFUS";
+ }
+ if (text.includes("ATTESTATION DE PROLONGATION D'INSTRUCTION")) {
+   type = "PROLONGATION_INSTRUCTION";
+ }
+ if (text.includes("ATTESTATION DE DECISION FAVORABLE")) {
+   type = "DECISION_FAVORABLE";
+ }
+ if (text.includes("N'AUTORISE PAS LE FRANCHISSEMENT DES FRONTIERES")) {
+   anomalies.push("Mention : franchissement Schengen interdit");
+   status = "REFUS";
+ }
+ if (!text.includes("2D-DOC")) {
+   anomalies.push("Mention 2D-Doc non détectée");
+ }
+ if (text.length < 200) {
+   anomalies.push("Texte OCR trop court (photo douteuse)");
+ }
+ if (type === "DECISION_FAVORABLE" && status !== "REFUS") {
+   status = "OK";
+ }
+ let html = `
+<b>Type :</b> ${type}<br>
+<b>Entrée France :</b> <span class="${status}">${status}</span><br><br>
+<b>Anomalies / points à vérifier :</b>
+<ul>${anomalies.map(a=>"<li>"+a+"</li>").join("")}</ul>
+ `;
+ document.getElementById('result').innerHTML = html;
+}
+</script>
+</body>
+</html>
